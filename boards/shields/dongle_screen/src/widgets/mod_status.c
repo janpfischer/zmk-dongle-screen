@@ -43,13 +43,22 @@ static void update_mod_status(struct zmk_widget_mod_status *widget)
     lv_label_set_text(widget->label, idx ? text : "");
 }
 
-static void mod_status_timer_cb(struct k_timer *timer)
+static struct k_timer mod_status_timer;
+
+static void mod_status_work_cb(struct k_work *work)
 {
-    struct zmk_widget_mod_status *widget = k_timer_user_data_get(timer);
+    struct zmk_widget_mod_status *widget = k_timer_user_data_get(&mod_status_timer);
     update_mod_status(widget);
 }
 
-static struct k_timer mod_status_timer;
+static K_WORK_DEFINE(mod_status_work, mod_status_work_cb);
+
+// Timer callbacks run in interrupt context and LVGL is not thread-safe, so the
+// label must only be updated from the display work queue.
+static void mod_status_timer_cb(struct k_timer *timer)
+{
+    k_work_submit_to_queue(zmk_display_work_q(), &mod_status_work);
+}
 
 int zmk_widget_mod_status_init(struct zmk_widget_mod_status *widget, lv_obj_t *parent)
 {
